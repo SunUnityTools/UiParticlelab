@@ -125,7 +125,21 @@ namespace Coffee.UIExtensions
         [Tooltip("Time scale multiplier.")]
         private float m_TimeScaleMultiplier = 1;
 
+        // A trail stays with its particle. Mesh sharing keeps the original renderer indices.
+        private struct RenderItem
+        {
+            public ParticleSystem system;
+            public ParticleSystemRenderer source;
+            public Transform graphic;
+            public Transform trail;
+        }
+
         private readonly List<UIParticleRenderer> _renderers = new List<UIParticleRenderer>();
+        private readonly List<RenderItem> _renderOrder = new List<RenderItem>();
+#if UNITY_EDITOR
+        private readonly List<ParticleSystem> _knownChildren = new List<ParticleSystem>();
+        private bool _childrenChanged;
+#endif
         private Camera _bakeCamera;
         private int _groupId;
         private bool _isScaleStored;
@@ -410,6 +424,10 @@ namespace Coffee.UIExtensions
 
             _isScaleStored = false;
             UIParticleUpdater.Unregister(this);
+            _renderOrder.Clear();
+#if UNITY_EDITOR
+            _knownChildren.Clear();
+#endif
             _renderers.RemoveAll(r => r == null);
             _renderers.ForEach(r => r.Reset());
             UnregisterDirtyMaterialCallback(UpdateRendererMaterial);
@@ -628,13 +646,12 @@ namespace Coffee.UIExtensions
         /// Refresh UIParticle.
         /// Collect ParticleSystems under the GameObject and refresh the UIParticle.
         /// </summary>
-        private void RefreshParticles(GameObject root)
+        private void CollectParticles(GameObject root, List<ParticleSystem> result)
         {
-            if (root == null) return;
-            root.GetComponentsInChildren(true, particles);
-            for (var i = particles.Count - 1; 0 <= i; i--)
+            root.GetComponentsInChildren(true, result);
+            for (var i = result.Count - 1; 0 <= i; i--)
             {
-                var ps = particles[i];
+                var ps = result[i];
                 if (!ps
 #if UNITY_EDITOR
                     || (ps.hideFlags & HideFlags.DontSave) != 0 // Dummy ParticleSystems for preview.
@@ -642,9 +659,15 @@ namespace Coffee.UIExtensions
 #endif
                     || ps.GetComponentInParent<UIParticle>(true) != this) // Ignore ParticleSystems that are not under this UIParticle.
                 {
-                    particles.RemoveAt(i);
+                    result.RemoveAt(i);
                 }
             }
+        }
+
+        private void RefreshParticles(GameObject root)
+        {
+            if (root == null) return;
+            CollectParticles(root, particles);
 
             for (var i = 0; i < particles.Count; i++)
             {
@@ -665,6 +688,27 @@ namespace Coffee.UIExtensions
         public void RefreshParticles(List<ParticleSystem> particleSystems)
         {
             if (particleSystems == null) return;
+
+            // Keep the caller's list intact when it supplies a custom set of particles.
+            if (!ReferenceEquals(particleSystems, particles))
+            {
+                particles.Clear();
+                particles.AddRange(particleSystems);
+                particleSystems = particles;
+            }
+
+            _renderOrder.Clear();
+            for (var i = 0; i < particleSystems.Count; i++)
+            {
+                var ps = particleSystems[i];
+                _renderOrder.Add(new RenderItem
+                {
+                    system = ps,
+                    source = ps ? ps.GetComponent<ParticleSystemRenderer>() : null
+                });
+            }
+
+            SortParticles();
 
             // Collect children UIParticleRenderer components.
             // #246: Nullptr exceptions when using nested UIParticle components in hierarchy
@@ -693,14 +737,106 @@ namespace Coffee.UIExtensions
                 if (ps == null) continue;
 
                 var mainEmitter = ps.GetMainEmitter(particleSystems);
-                GetRenderer(j++).Set(this, ps, false, mainEmitter);
-
-                // If the trail is enabled, set it additionally.
+                var item = _renderOrder[i];
+                var graphic = GetRenderer(j++);
+                graphic.Set(this, ps, false, mainEmitter);
+                item.graphic = graphic.transform;
                 if (ps.trails.enabled)
                 {
-                    GetRenderer(j++).Set(this, ps, true, mainEmitter);
+                    var trail = GetRenderer(j++);
+                    trail.Set(this, ps, true, mainEmitter);
+                    item.trail = trail.transform;
+                }
+
+                _renderOrder[i] = item;
+            }
+#if UNITY_EDITOR
+            if (!Application.isPlaying) CollectParticles(gameObject, _knownChildren);
+            _childrenChanged = false;
+#endif
+        }
+
+        // Stable insertion sort keeps existing ties and only scans adjacent pairs in an ordered list.
+        private bool SortParticles()
+        {
+            var changed = false;
+            var root = transform;
+            for (var i = 1; i < _renderOrder.Count; i++)
+            {
+                var item = _renderOrder[i];
+                var j = i;
+                while (j > 0 && item.source.CompareForRendering(_renderOrder[j - 1].source, root) < 0)
+                {
+                    _renderOrder[j] = _renderOrder[j - 1];
+                    j--;
+                }
+
+                if (j == i) continue;
+                _renderOrder[j] = item;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                for (var i = 0; i < _renderOrder.Count; i++)
+                {
+                    particles[i] = _renderOrder[i].system;
                 }
             }
+
+            return changed;
+        }
+
+#if UNITY_EDITOR
+        private void OnTransformChildrenChanged()
+        {
+            // Defer collection until a dropped prefab and its components are fully initialized.
+            if (!Application.isPlaying) _childrenChanged = true;
+        }
+
+        private void SyncChildParticles()
+        {
+            // Apply only additions and removals. Keep manual exclusions and the order of ties.
+            _childrenChanged = false;
+            var previous = InternalListPool<ParticleSystem>.Rent();
+            previous.AddRange(_knownChildren);
+            CollectParticles(gameObject, _knownChildren);
+
+            var changed = false;
+            foreach (var ps in previous)
+            {
+                if (!_knownChildren.Contains(ps)) changed |= particles.Remove(ps);
+            }
+
+            foreach (var ps in _knownChildren)
+            {
+                if (previous.Contains(ps) || particles.Contains(ps)) continue;
+                particles.Add(ps);
+                changed = true;
+            }
+
+            InternalListPool<ParticleSystem>.Return(ref previous);
+            if (changed) RefreshParticles(particles);
+        }
+#endif
+
+        private void LateUpdate()
+        {
+#if UNITY_EDITOR
+            if (_childrenChanged) SyncChildParticles();
+#endif
+            if (_renderOrder.Count < 2 || _renderOrder.Count != particles.Count || !SortParticles()) return;
+
+            // Rebinding invokes Clear/Pause on playing systems. Only move the generated UI graphics.
+            for (var i = 0; i < _renderOrder.Count; i++)
+            {
+                var item = _renderOrder[i];
+                if (item.graphic) item.graphic.SetAsLastSibling();
+                if (item.trail) item.trail.SetAsLastSibling();
+            }
+#if UNITY_EDITOR
+            _childrenChanged = false;
+#endif
         }
 
         internal void UpdateTransformScale()

@@ -42,7 +42,8 @@ namespace Coffee.UIExtensions
             new GUIContent("Trail Material")
         };
 
-        private static readonly GUIContent s_ContentRenderingOrder = new GUIContent("Rendering Order");
+        private static readonly GUIContent s_ContentRenderingOrder = new GUIContent("Rendering Order (Auto)",
+            "Sorted by Sorting Layer, Order in Layer, then depth. Drag to break ties.");
         private static readonly GUIContent s_ContentRefresh = new GUIContent("Refresh");
         private static readonly GUIContent s_ContentFix = new GUIContent("Fix");
         private static readonly GUIContent s_Content3D = new GUIContent("3D");
@@ -124,9 +125,18 @@ namespace Coffee.UIExtensions
                     rect.y += 2;
                     rect.height = EditorGUIUtility.singleLineHeight;
                     var p = sp.GetArrayElementAtIndex(index);
-                    EditorGUI.ObjectField(rect, p, GUIContent.none);
                     var ps = p.objectReferenceValue as ParticleSystem;
-                    if (ps == null || !ps.TryGetComponent<ParticleSystemRenderer>(out var psr)) return;
+                    var psr = ps ? ps.GetComponent<ParticleSystemRenderer>() : null;
+                    var field = rect;
+                    if (psr)
+                    {
+                        field.xMax -= 54;
+                        GUI.Label(new Rect(field.xMax + 4, rect.y, 50, rect.height),
+                            psr.sortingOrder.ToString(), EditorStyles.miniLabel);
+                    }
+
+                    EditorGUI.ObjectField(field, p, GUIContent.none);
+                    if (!psr) return;
 
                     rect.x += 15;
                     rect.width -= 15;

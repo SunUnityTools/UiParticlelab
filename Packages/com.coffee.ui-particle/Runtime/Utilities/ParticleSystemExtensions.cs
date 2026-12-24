@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace Coffee.UIParticleInternal
 {
@@ -76,68 +75,26 @@ namespace Coffee.UIParticleInternal
             return GetActualSimulationSpace(self) == ParticleSystemSimulationSpace.World;
         }
 
-        public static void SortForRendering(this List<ParticleSystem> self, Transform transform, bool sortByMaterial)
+        // Canvas draws in sibling order. Material queues must not override the authored layers.
+        public static int CompareForRendering(this ParticleSystemRenderer a, ParticleSystemRenderer b, Transform root)
         {
-            self.Sort((a, b) =>
+            if (!a) return b ? 1 : 0;
+            if (!b) return -1;
+
+            var layerA = a.sortingLayerID;
+            var layerB = b.sortingLayerID;
+            if (layerA != layerB)
             {
-                var aRenderer = a.GetComponent<ParticleSystemRenderer>();
-                var bRenderer = b.GetComponent<ParticleSystemRenderer>();
-
-                // Render queue: ascending
-                var aMat = aRenderer.sharedMaterial != null ? aRenderer.sharedMaterial : aRenderer.trailMaterial;
-                var bMat = bRenderer.sharedMaterial != null ? bRenderer.sharedMaterial : bRenderer.trailMaterial;
-                if (aMat == null && bMat == null) return 0;
-                if (aMat == null) return -1;
-                if (bMat == null) return 1;
-
-                if (sortByMaterial)
-                {
-                    return aMat.GetHashCode() - bMat.GetHashCode();
-                }
-
-                if (aMat.renderQueue != bMat.renderQueue)
-                {
-                    return aMat.renderQueue - bMat.renderQueue;
-                }
-
-                // Sorting layer: ascending
-                if (aRenderer.sortingLayerID != bRenderer.sortingLayerID)
-                {
-                    return SortingLayer.GetLayerValueFromID(aRenderer.sortingLayerID) -
-                           SortingLayer.GetLayerValueFromID(bRenderer.sortingLayerID);
-                }
-
-                // Sorting order: ascending
-                if (aRenderer.sortingOrder != bRenderer.sortingOrder)
-                {
-                    return aRenderer.sortingOrder - bRenderer.sortingOrder;
-                }
-
-                // Z position & sortingFudge: descending
-                var aTransform = a.transform;
-                var bTransform = b.transform;
-                var aPos = transform.InverseTransformPoint(aTransform.position).z + aRenderer.sortingFudge;
-                var bPos = transform.InverseTransformPoint(bTransform.position).z + bRenderer.sortingFudge;
-                if (!Mathf.Approximately(aPos, bPos))
-                {
-                    return (int)Mathf.Sign(bPos - aPos);
-                }
-
-                return (int)Mathf.Sign(GetIndex(self, a) - GetIndex(self, b));
-            });
-        }
-
-        private static int GetIndex(IList<ParticleSystem> list, Object ps)
-        {
-            for (var i = 0; i < list.Count; i++)
-            {
-                if (list[i].GetHashCode() == ps.GetHashCode())
-                {
-                    return i;
-                }
+                var layer = SortingLayer.GetLayerValueFromID(layerA).CompareTo(SortingLayer.GetLayerValueFromID(layerB));
+                if (layer != 0) return layer;
             }
 
-            return 0;
+            var order = a.sortingOrder.CompareTo(b.sortingOrder);
+            if (order != 0) return order;
+
+            var zA = root.InverseTransformPoint(a.transform.position).z + a.sortingFudge;
+            var zB = root.InverseTransformPoint(b.transform.position).z + b.sortingFudge;
+            return Mathf.Approximately(zA, zB) ? 0 : zB.CompareTo(zA);
         }
 
         public static Texture2D GetTextureForSprite(this ParticleSystem self)
