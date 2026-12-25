@@ -12,6 +12,6 @@
 https://github.com/SunUnityTools/UiParticlelab.git?path=/Packages/com.coffee.ui-particle#main
 ```
 
-需要私有仓库读取权限。更新方式与排查步骤见 [中文维护指南](DEVELOPMENT.md)。
+仓库已公开。电脑需安装 Git，无需登录 GitHub 即可导入。更新方式与排查步骤见 [中文维护指南](DEVELOPMENT.md)。
 
 源自 [mob-sakai/ParticleEffectForUGUI](https://github.com/mob-sakai/ParticleEffectForUGUI) 的 4.15.1 版本。保留了 [原插件说明](Packages/com.coffee.ui-particle/README.md) 和 [MIT 许可证](Packages/com.coffee.ui-particle/LICENSE.md)。
