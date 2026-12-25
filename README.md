@@ -9,7 +9,7 @@
 ## 其他工程的 Git 安装地址
 
 ```text
-https://github.com/sunlichao123/UiParticlelab.git?path=/Packages/com.coffee.ui-particle#main
+https://github.com/SunUnityTools/UiParticlelab.git?path=/Packages/com.coffee.ui-particle#main
 ```
 
 需要私有仓库读取权限。更新方式与排查步骤见 [中文维护指南](DEVELOPMENT.md)。

@@ -29,7 +29,7 @@
 3. 确认 UGC 的 `Packages/packages-lock.json` 中 `com.coffee.ui-particle` 的 hash 与目标 Git 提交一致。验证 UGC 后，按项目现有流程提交依赖文件。即使包的版本号没有变，Git 提交也可能已经不同。
 
 ```text
-https://github.com/sunlichao123/UiParticlelab.git?path=/Packages/com.coffee.ui-particle#main
+https://github.com/SunUnityTools/UiParticlelab.git?path=/Packages/com.coffee.ui-particle#main
 ```
 
 Git 依赖会锁定到具体提交，推送到 GitHub 后，其他项目不会在每次打开时自动更新。需要固定到特定版本时，可把地址中的 `#main` 换为已验证的提交哈希或标签。团队成员和构建机需要私有仓库的读取权限，请使用 Git 凭据管理器。
